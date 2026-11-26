@@ -37,6 +37,8 @@
     border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
   .hint { color: var(--text); font-size: 0.9rem; margin: 4px 0 0; }
   .langs { column-width: 150px; column-gap: 16px; }          /* fills top to bottom, then the next column */
+  .other-line { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .other-line input { flex: 1; }
   .langs label { display: flex; gap: 8px; align-items: center; font-weight: 400; padding: 3px 0; break-inside: avoid; }
   button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--border);
            background: var(--surface); color: var(--text); padding: 10px 16px; }
@@ -78,17 +80,20 @@
   <!-- sign-up (no ?t= in the URL). EDIT HERE: sign-up texts -->
   <section id="signup" class="card hidden">
     <h2 style="margin-top:0">Volunteer as an annotator</h2>
-    <p>You will see short texts (mostly social media posts) that our system thinks contain two languages,
-       and tell us whether that is right. Each answer takes a few seconds; do as many as you like.
-       After a quick check, we email you a personal link. No account or password is needed.</p>
+    <p>You will see short texts (mostly social media posts) that our system thinks contain two languages.
+       Your task is to tell us whether the languages were detected correctly, and if yes, what is the type of
+       bilingual content. Each answer should take a few seconds; you can do as many as you like. After I validate
+       your request, you will receive a reusable personal link to access annotation data.</p>
     <form id="signup-form" novalidate>
       <label class="field" for="name">Name</label>
       <input id="name" type="text" autocomplete="name" maxlength="100" required>
       <label class="field" for="email">Email</label>
       <input id="email" type="email" autocomplete="email" maxlength="200" required>
-      <p class="hint">Your link will be sent to this address. Any email address works.</p>
+      <p class="hint">Your link will be sent to this address.</p>
       <span class="field" style="display:block;font-weight:600;margin:16px 0 6px">Languages you speak fluently</span>
       <div id="langs" class="langs"><span class="hint">Loading…</span></div>
+      <div class="other-line"><label for="other">Other:</label>
+        <input id="other" type="text" maxlength="200" placeholder="other languages you speak"></div>
       <label class="field" for="rows">How many sentences would you like to annotate? Every contribution is much appreciated!</label>
       <select id="rows">
         <option>fewer than 100</option><option>100</option><option>200</option><option>300</option>
@@ -189,7 +194,8 @@ async function initSignup() {
     ev.preventDefault();
     const err = $("signup-error"); err.classList.add("hidden");
     const languages = [...document.querySelectorAll("#langs input:checked")].map((b) => b.value);
-    const body = { name: $("name").value.trim(), email: $("email").value.trim(), languages, rows: $("rows").value };
+    const body = { name: $("name").value.trim(), email: $("email").value.trim(), languages,
+                   other: $("other").value.trim(), rows: $("rows").value };
     if (!body.name) { err.textContent = "Please enter your name."; err.classList.remove("hidden"); return; }
     $("signup-btn").disabled = true;
     try {

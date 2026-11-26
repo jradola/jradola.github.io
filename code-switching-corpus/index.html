@@ -79,7 +79,7 @@
 
   <!-- sign-up (no ?t= in the URL). EDIT HERE: sign-up texts -->
   <section id="signup" class="card hidden">
-    <h2 style="margin-top:0">Volunteer as an annotator</h2>
+    <h2 style="margin-top:0">Volunteer as a multilingual annotator</h2>
     <p>You will see short texts (mostly social media posts) that our system thinks contain two languages.
        Your task is to tell us whether the languages were detected correctly, and if yes, what is the type of
        bilingual content. Each answer should take a few seconds; you can do as many as you like. After I validate
@@ -214,7 +214,7 @@ async function initSignup() {
 // keeps its own record of what was answered in this session: the counter never waits for the server, and
 // sentences answered but not saved yet are excluded from the next batch and dropped if they come back.
 const st = { queue: [], current: null, last: null, loading: null, writes: Promise.resolve(), pending: 0,
-             base: null, labelled: new Set(), seen: new Set(), empty: false, invalid: false };
+             base: null, labelled: new Set(), seen: new Set(), empty: false, invalid: false, expired: false };
 
 function cheer(n) {               // one "!" per 50 sentences, up to 5; then one 🔥 per further 50
   const k = Math.floor(n / 50);
@@ -232,6 +232,7 @@ function loadMore() {
   const exclude = [...st.seen, ...[...st.queue, st.current].filter(Boolean).map((x) => x.id)];
   st.loading = api("next", { token, exclude }).then((r) => {
     if (r.error === "invalid") { st.invalid = true; return; }
+    if (r.error === "expired") { st.invalid = st.expired = true; return; }
     if (r.error) throw new Error(r.error);
     if (st.base === null) st.base = r.count;          // answers saved in earlier visits; only read once
     const have = new Set(exclude);
@@ -252,10 +253,7 @@ async function advance() {
       await loadMore(); st.current = st.queue.shift() || null;
     }
     if (!st.current) {
-      if (st.invalid) {
-        message("This link is not valid or has been deactivated. Please contact us if you think this is a mistake.");
-        return;
-      }
+      if (st.invalid) { linkProblem(); return; }
       if (st.empty) {
         message("Saving your last answers…");
         await st.writes.catch(() => {});
@@ -277,9 +275,20 @@ function render() {
   updateCounter();
 }
 
+function linkProblem() {
+  $("item").classList.add("hidden");
+  message(st.expired
+    ? "This link has expired (personal links are valid for two weeks). Please write to radola@isir.upmc.fr for a new one. Thank you for your help!"
+    : "This link is not valid or has been deactivated. Please contact us if you think this is a mistake.");
+}
+
 function write(action, data) {   // one request at a time, in order (undo must follow the label it undoes)
   st.pending++; updateCounter();
   st.writes = st.writes.then(() => api(action, { token, ...data })).then((r) => {
+    if (r.error === "expired" || r.error === "invalid") {     // link ran out mid-session
+      st.invalid = true; st.expired = r.error === "expired"; st.queue = []; st.current = null; linkProblem();
+      return r;
+    }
     if (r.error) throw new Error(r.error);
     return r;
   }).finally(() => { st.pending--; updateCounter(); });

@@ -56,9 +56,10 @@
   .chip { background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 0.9rem; }
   .counter { color: var(--text); font-size: 1.1rem; text-align: center; margin: 20px 0 0; }
   .text { font-size: 1.3rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
-          unicode-bidi: isolate; margin: 8px 0 12px; }   /* direction = pair's first language, see textDir() */
+          unicode-bidi: isolate; margin: 2px 0 12px; }   /* direction = pair's first language, see textDir() */
   .text:lang(ja) { font-family: "Noto Serif JP", var(--font); }   /* Han characters in Japanese shapes */
   .text:lang(ko) { font-family: "Noto Serif KR", var(--font); }
+  .text-label { font-size: 1.15rem; color: var(--text); }       /* same look as the Languages line */
   .langs-line { font-size: 1.15rem; color: var(--text); margin-bottom: 16px; }   /* sentence is 1.3rem */
   .labels { display: grid; grid-template-columns: 1fr; gap: 8px; }
   .labels button { color: var(--label-text); border: 1px solid rgba(0,0,0,0.12); text-align: left;
@@ -125,6 +126,7 @@
     </details>
 
     <div id="item" class="card hidden">
+      <div class="text-label">Text:</div>
       <div id="item-text" class="text"></div>
       <div class="langs-line" id="item-langs"></div>
       <div class="labels" id="label-buttons"></div>

@@ -16,6 +16,8 @@ main:
     url: /contact/
   - title: "Blog"
     url: /blog/
+  - title: "CS Corpus Annotation"
+    url: /code-switching-corpus/
 
     # - title: "Talks"
     #   url: /talks/

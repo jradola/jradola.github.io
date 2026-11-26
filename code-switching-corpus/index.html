@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Code-switched Corpus - human validation</title>
+<!-- Source of truth: code-switching repo, corpus/hp_cs/annotation_web/index.html.
+     Published at https://jradola.github.io/code-switching-corpus/ ; backend: annotation_web/Code.gs -->
+<style>
+  :root {
+    --bg: #f7f6f3; --surface: #ffffff; --text: #1f2328; --muted: #5f6670; --border: #dedbd4;
+    --accent: #2f5d8a; --accent-text: #ffffff; --danger: #a33a2c;
+    --incorrect: #f4c7c3; --cs: #b7e1cd; --parallel: #c9daf8; --ne: #fce8b2; --other: #e1d5e7;
+    --label-text: #1f2328;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17191c; --surface: #212429; --text: #e8e6e1; --muted: #a2a7ad; --border: #343840;
+      --accent: #7fb0e0; --accent-text: #10151b; --danger: #e48a7c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17191c; --surface: #212429; --text: #e8e6e1; --muted: #a2a7ad; --border: #343840;
+    --accent: #7fb0e0; --accent-text: #10151b; --danger: #e48a7c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  header h1 { font-size: 1.5rem; margin: 0 0 20px; letter-spacing: -0.01em; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .hidden { display: none !important; }
+  label.field { display: block; font-weight: 600; margin: 16px 0 6px; }
+  input[type=text], input[type=email], select, textarea {
+    width: 100%; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .hint { color: var(--text); font-size: 0.9rem; margin: 4px 0 0; }
+  .langs { column-width: 150px; column-gap: 16px; }          /* fills top to bottom, then the next column */
+  .langs label { display: flex; gap: 8px; align-items: center; font-weight: 400; padding: 3px 0; break-inside: avoid; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--border);
+           background: var(--surface); color: var(--text); padding: 10px 16px; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .error { color: var(--danger); margin-top: 12px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details ul { padding-left: 20px; }
+  .meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip { background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 0.9rem; }
+  .counter { color: var(--text); font-size: 0.95rem; }
+  .text { font-size: 1.3rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
+          unicode-bidi: plaintext; margin: 8px 0 12px; }
+  .langs-line { font-size: 1.15rem; color: var(--text); margin-bottom: 16px; }   /* sentence is 1.3rem */
+  .labels { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .labels button { color: var(--label-text); border: 1px solid rgba(0,0,0,0.12); text-align: left;
+                   padding: 14px 16px; font-weight: 600; display: flex; gap: 12px; align-items: baseline; }
+  .labels button:hover:not(:disabled) { filter: brightness(0.95); }
+  .label-cards { display: grid; gap: 8px; margin: 12px 0; }
+  .label-card { color: var(--label-text); border-radius: 8px; padding: 10px 14px; border: 1px solid rgba(0,0,0,0.12); }
+  .label-card .name { font-weight: 700; }
+  .label-card .example { margin-top: 4px; }
+  .label-card .example .pair::after { content: ": "; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .footer { margin-top: 32px; color: var(--text); font-size: 0.9rem; text-align: center; }
+  .footer a { color: inherit; text-decoration: underline; }
+  .row .spacer { flex: 1; }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text);
+           color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 0.9rem; }
+  @media (min-width: 640px) { .labels { grid-template-columns: 1fr 1fr; } .labels button:last-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Code-switched Corpus - human validation</h1>
+  </header>
+
+  <!-- sign-up (no ?t= in the URL). EDIT HERE: sign-up texts -->
+  <section id="signup" class="card hidden">
+    <h2 style="margin-top:0">Volunteer as an annotator</h2>
+    <p>You will see short texts (mostly social media posts) that our system thinks contain two languages,
+       and tell us whether that is right. Each answer takes a few seconds; do as many as you like.
+       After a quick check, we email you a personal link. No account or password is needed.</p>
+    <form id="signup-form" novalidate>
+      <label class="field" for="name">Name</label>
+      <input id="name" type="text" autocomplete="name" maxlength="100" required>
+      <label class="field" for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" maxlength="200" required>
+      <p class="hint">Your link will be sent to this address. Any email address works.</p>
+      <span class="field" style="display:block;font-weight:600;margin:16px 0 6px">Languages you speak fluently</span>
+      <div id="langs" class="langs"><span class="hint">Loading…</span></div>
+      <label class="field" for="rows">How many sentences would you like to annotate? Every contribution is much appreciated!</label>
+      <select id="rows">
+        <option>fewer than 100</option><option>100</option><option>200</option><option>300</option>
+        <option>400</option><option>500 or more</option>
+      </select>
+      <div class="row"><button class="primary" type="submit" id="signup-btn">Sign up</button></div>
+      <p id="signup-error" class="error hidden" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- annotate (?t=TOKEN) -->
+  <section id="annotate" class="hidden">
+    <!-- EDIT HERE: instruction texts (label definitions/examples are in the LABELS list in the script) -->
+    <details id="instructions" class="card" open>
+      <summary>Instructions</summary>
+      <p>Each text comes with the two languages our system found in it. Read the text and pick one label.</p>
+      <p><strong>Every label starting with OK confirms that BOTH listed languages are really present in the text.</strong>
+         If one of them is not, choose INCORRECT. The OK label then specifies further how the two languages appear together.</p>
+      <div id="label-cards" class="label-cards"></div>
+      <p><strong>NOTE:</strong> If a text is vulgar, sexist, racist, discriminatory or hateful, you can skip it or write a comment.
+         Use the comment for anything else that is unclear.</p>
+    </details>
+
+    <div id="item" class="card hidden">
+      <div class="meta"><span class="counter" id="counter"></span></div>
+      <div id="item-text" class="text" dir="auto"></div>
+      <div class="langs-line" id="item-langs"></div>
+      <div class="labels" id="label-buttons"></div>
+      <label class="field" for="comment">Comment <span class="hint" style="font-weight:400">(optional)</span></label>
+      <textarea id="comment" rows="2" maxlength="1000"></textarea>
+      <div class="row">
+        <button id="undo-btn" type="button" disabled>Undo last answer</button>
+        <span class="spacer"></span>
+        <button id="skip-btn" type="button">Skip</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="message" class="card hidden"><p id="message-text" style="margin:0"></p></section>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <footer class="footer">Contact: <a href="mailto:radola@isir.upmc.fr">radola@isir.upmc.fr</a></footer>
+</main>
+
+<script>
+// Apps Script web app URL (Deploy → Manage deployments → Web app URL), ending in /exec
+const API = "https://script.google.com/macros/s/AKfycbwlre_mul2k5HXQ8NrA_rb744Dy24USN1CD8uJBfACyM0bj8LlofzwQY8dg2UIYQv11Cg/exec";
+
+// ===== EDIT HERE: label names (must match Code.gs LABELS exactly), colours, definitions, examples =====
+const LABELS = [   // order = order of the buttons and of the instruction cards; INCORRECT last (full width)
+  { label: "OK: CODE-SWITCHING", colour: "var(--cs)",
+    definition: "A continuous flow of meaning: one language used after another inside the same utterance.",
+    pair: "French–English", example: "Vraiment les best artists dans la team" },
+  { label: "OK: PARALLEL DATA", colour: "var(--parallel)",
+    definition: "Both languages are there, but as the same content said twice: a translation, a bilingual caption, a sign, etc.",
+    pair: "English–Spanish", example: "And the 1st half of the game between China Vs Spain ends. Half Time. Y termina el 1 tiempo del partido entre China y España. Medio Tiempo." },
+  { label: "OK: NAMED ENTITY", colour: "var(--ne)",
+    definition: "One language is present only within a title of a song, a movie, an artwork, etc.",
+    pair: "English–Spanish", example: "I added a video to a playlist: Vicente Fernández 'Ya me voy para siempre'" },
+  { label: "OK: OTHER", colour: "var(--other)",
+    definition: "Both languages are there, but none of the above fits: a quote, a template or boilerplate, etc.",
+    pair: "Spanish–English", example: "Aviones aterrizados o despegados hasta la hora: 0 | October 04, 2019 at 08:30PM" },
+  { label: "INCORRECT", colour: "var(--incorrect)",
+    definition: "At least one of the two listed languages is NOT in the text.",
+    pair: "English–Spanish", example: "Crazy fast paraglider YouTubeNews", note: "(actually monolingual, no Spanish)" },
+];
+// =====================================================================================================
+const $ = (id) => document.getElementById(id);
+const token = new URLSearchParams(location.search).get("t");
+
+async function api(action, data = {}) {
+  // text/plain body = "simple" request: no CORS preflight, which Apps Script cannot answer
+  const res = await fetch(API, { method: "POST", body: JSON.stringify({ action, ...data }) });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+function show(id) { ["signup", "annotate", "message"].forEach((s) => $(s).classList.toggle("hidden", s !== id)); }
+function message(text) { $("message-text").textContent = text; show("message"); }
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text; $("toast").classList.remove("hidden");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 3000);
+}
+
+// ---------------------------------------------------------------- sign-up
+async function initSignup() {
+  show("signup");
+  try {
+    const cfg = await (await fetch(API + "?action=config")).json();
+    const first = ["English", "French", "Spanish"];                // most volunteers' languages, then A–Z
+    const ordered = [...first.filter((l) => cfg.languages.includes(l)),
+                     ...cfg.languages.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
+    $("langs").replaceChildren(...ordered.map((l) => {
+      const lab = document.createElement("label"), box = document.createElement("input");
+      box.type = "checkbox"; box.value = l; lab.append(box, " " + l); return lab;
+    }));
+  } catch (e) { $("langs").textContent = "Could not load the list of languages. Please reload the page."; }
+  $("signup-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const err = $("signup-error"); err.classList.add("hidden");
+    const languages = [...document.querySelectorAll("#langs input:checked")].map((b) => b.value);
+    const body = { name: $("name").value.trim(), email: $("email").value.trim(), languages, rows: $("rows").value };
+    if (!body.name) { err.textContent = "Please enter your name."; err.classList.remove("hidden"); return; }
+    $("signup-btn").disabled = true;
+    try {
+      const r = await api("signup", body);
+      if (r.error) throw new Error(r.error);
+      message("Thank you for signing up! Once your request is approved, you will receive a personal annotation link by email.");
+    } catch (e) {
+      err.textContent = e.message.startsWith("HTTP") || e.message === "Failed to fetch" ? "Connection problem, please try again." : e.message;
+      err.classList.remove("hidden"); $("signup-btn").disabled = false;
+    }
+  });
+}
+
+// ---------------------------------------------------------------- annotation
+// Answers are saved one at a time in the background (Apps Script takes ~1-3 s per save). The page therefore
+// keeps its own record of what was answered in this session: the counter never waits for the server, and
+// sentences answered but not saved yet are excluded from the next batch and dropped if they come back.
+const st = { queue: [], current: null, last: null, loading: null, writes: Promise.resolve(), pending: 0,
+             base: null, labelled: new Set(), seen: new Set(), empty: false, invalid: false };
+
+function cheer(n) {               // one "!" per 50 sentences, up to 5; then one 🔥 per further 50
+  const k = Math.floor(n / 50);
+  return "!".repeat(Math.min(k, 5)) + "🔥".repeat(Math.max(0, k - 5));
+}
+
+function updateCounter() {
+  const n = (st.base || 0) + st.labelled.size;
+  $("counter").textContent = `You have annotated ${n} sentence${n === 1 ? "" : "s"}${cheer(n)}` + (st.pending ? " (saving…)" : "");
+  return n;
+}
+
+function loadMore() {
+  if (st.loading || st.empty) return st.loading;
+  const exclude = [...st.seen, ...[...st.queue, st.current].filter(Boolean).map((x) => x.id)];
+  st.loading = api("next", { token, exclude }).then((r) => {
+    if (r.error === "invalid") { st.invalid = true; return; }
+    if (r.error) throw new Error(r.error);
+    if (st.base === null) st.base = r.count;          // answers saved in earlier visits; only read once
+    const have = new Set(exclude);
+    const fresh = r.items.filter((x) => !have.has(x.id));
+    fresh.forEach((x) => st.queue.push(x));
+    if (!r.items.length) st.empty = true;
+    updateCounter();
+  }).catch(() => toast("Connection problem, retrying…")).finally(() => { st.loading = null; });
+  return st.loading;
+}
+
+async function advance() {
+  st.current = st.queue.shift() || null;
+  if (!st.current) {                            // never leave an answered sentence on screen with dead buttons
+    $("item").classList.add("hidden");
+    if (!st.empty) {
+      message("Loading more sentences…");
+      await loadMore(); st.current = st.queue.shift() || null;
+    }
+    if (!st.current) {
+      if (st.invalid) {
+        message("This link is not valid or has been deactivated. Please contact us if you think this is a mistake.");
+        return;
+      }
+      if (st.empty) {
+        message("Saving your last answers…");
+        await st.writes.catch(() => {});
+        message(`There are no more sentences for your languages right now. Thank you very much! You have annotated ${updateCounter()} sentences. New ones are added from time to time; your link stays valid.`);
+      } else { message("Loading more sentences…"); setTimeout(advance, 3000); }
+      return;
+    }
+  }
+  render();
+  if (st.queue.length < 4) loadMore();
+}
+
+function render() {
+  show("annotate"); $("item").classList.remove("hidden");
+  $("item-langs").textContent = "Languages: " + st.current.languages.replace(/\s*\+\s*/g, "+");   // "Languages: Polish+Spanish"
+  $("item-text").textContent = st.current.text;
+  $("comment").value = st.current.comment || "";
+  $("undo-btn").disabled = !st.last;
+  updateCounter();
+}
+
+function write(action, data) {   // one request at a time, in order (undo must follow the label it undoes)
+  st.pending++; updateCounter();
+  st.writes = st.writes.then(() => api(action, { token, ...data })).then((r) => {
+    if (r.error) throw new Error(r.error);
+    return r;
+  }).finally(() => { st.pending--; updateCounter(); });
+  st.writes.catch(() => { toast("Your last answer could not be saved. Please reload the page."); st.writes = Promise.resolve(); });
+  return st.writes;
+}
+
+function choose(label) {
+  if (!st.current || st.invalid) return;
+  const item = { ...st.current, comment: $("comment").value.trim() };
+  st.seen.add(item.id); st.labelled.add(item.id);
+  write("label", { id: item.id, label, comment: item.comment });
+  st.last = item;
+  advance();
+}
+
+function skip() {
+  if (!st.current) return;
+  st.seen.add(st.current.id);
+  write("skip", { id: st.current.id });
+  advance();
+}
+
+async function undo() {
+  if (!st.last) return;
+  const item = st.last; st.last = null; $("undo-btn").disabled = true;
+  try {
+    await write("undo", {});
+    st.labelled.delete(item.id);             // stays in `seen`: it is shown again right now, not fetched again
+    if (st.current) st.queue.unshift(st.current);
+    st.current = item; render();
+  } catch (e) { /* toast already shown */ }
+}
+
+function initAnnotate() {
+  $("label-buttons").replaceChildren(...LABELS.map((L, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.style.background = L.colour;
+    b.innerHTML = `<span class="name"></span>`;
+    b.querySelector(".name").textContent = L.label;
+    b.addEventListener("click", () => choose(L.label));
+    return b;
+  }));
+  $("label-cards").replaceChildren(...LABELS.map((L) => {
+    const c = document.createElement("div");
+    c.className = "label-card"; c.style.background = L.colour;
+    c.innerHTML = `<div><span class="name"></span>: <span class="def"></span></div>`;
+    c.querySelector(".name").textContent = L.label; c.querySelector(".def").textContent = L.definition;
+    if (L.example) {
+      const ex = document.createElement("div"); ex.className = "example";
+      ex.innerHTML = `<span class="pair"></span><span class="ex-text" dir="auto"></span><span class="note"></span>`;
+      ex.querySelector(".pair").textContent = L.pair; ex.querySelector(".ex-text").textContent = "“" + L.example + "”";
+      if (L.note) ex.querySelector(".note").textContent = " " + L.note;
+      c.append(ex);
+    }
+    return c;
+  }));
+  $("skip-btn").addEventListener("click", skip);
+  $("undo-btn").addEventListener("click", undo);
+  show("annotate");
+  message("Loading…"); $("annotate").classList.remove("hidden");
+  advance();
+}
+
+if (API.startsWith("PASTE")) message("This page is not configured yet (missing backend URL).");
+else if (token) initAnnotate();
+else initSignup();
+</script>
+</body>
+</html>

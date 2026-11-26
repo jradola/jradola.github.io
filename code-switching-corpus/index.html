@@ -7,12 +7,13 @@
 <title>Code-switched Corpus - human validation</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- Noto Serif (Latin/Cyrillic/Greek) + matching Noto for Arabic-script and Chinese sentences; only used glyphs download -->
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;600;700&family=Noto+Naskh+Arabic:wght@400;600&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<!-- Noto Serif + the Noto serif of every script in the release; a font file downloads only if a sentence uses it -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;600;700&family=Noto+Naskh+Arabic:wght@400;600&family=Noto+Serif+SC:wght@400;600&family=Noto+Serif+JP:wght@400;600&family=Noto+Serif+KR:wght@400;600&family=Noto+Serif+Georgian:wght@400;600&family=Noto+Serif+Armenian:wght@400;600&family=Noto+Serif+Hebrew:wght@400;600&family=Noto+Serif+Devanagari:wght@400;600&family=Noto+Serif+Bengali:wght@400;600&family=Noto+Serif+Gujarati:wght@400;600&family=Noto+Serif+Gurmukhi:wght@400;600&family=Noto+Serif+Oriya:wght@400;600&family=Noto+Serif+Tamil:wght@400;600&family=Noto+Serif+Telugu:wght@400;600&family=Noto+Serif+Kannada:wght@400;600&family=Noto+Serif+Malayalam:wght@400;600&family=Noto+Serif+Sinhala:wght@400;600&family=Noto+Serif+Thai:wght@400;600&family=Noto+Serif+Lao:wght@400;600&family=Noto+Serif+Khmer:wght@400;600&family=Noto+Serif+Myanmar:wght@400;600&family=Noto+Serif+Ethiopic:wght@400;600&family=Noto+Serif+Tibetan:wght@400;600&display=swap" rel="stylesheet">
 <!-- Source of truth: code-switching repo, corpus/hp_cs/annotation_web/index.html.
      Published at https://jradola.github.io/code-switching-corpus/ ; backend: annotation_web/Code.gs -->
 <style>
   :root {
+    --font: "Noto Serif", "Noto Naskh Arabic", "Noto Serif Georgian", "Noto Serif Armenian", "Noto Serif Hebrew", "Noto Serif Devanagari", "Noto Serif Bengali", "Noto Serif Gujarati", "Noto Serif Gurmukhi", "Noto Serif Oriya", "Noto Serif Tamil", "Noto Serif Telugu", "Noto Serif Kannada", "Noto Serif Malayalam", "Noto Serif Sinhala", "Noto Serif Thai", "Noto Serif Lao", "Noto Serif Khmer", "Noto Serif Myanmar", "Noto Serif Ethiopic", "Noto Serif Tibetan", "Noto Serif SC", "Noto Serif JP", "Noto Serif KR", Georgia, "Times New Roman", serif;
     --bg: #f7f6f3; --surface: #ffffff; --text: #1f2328; --muted: #5f6670; --border: #dedbd4;
     --accent: #2f5d8a; --accent-text: #ffffff; --danger: #a33a2c;
     --incorrect: #f4c7c3; --cs: #b7e1cd; --parallel: #c9daf8; --ne: #fce8b2; --other: #e1d5e7;
@@ -30,7 +31,7 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.55 "Noto Serif", "Noto Naskh Arabic", "Noto Serif SC", Georgia, "Times New Roman", serif; }
+         font: 16px/1.55 var(--font); }
   main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
   header h1 { font-size: 1.5rem; margin: 0 0 20px; letter-spacing: -0.01em; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
@@ -56,6 +57,8 @@
   .counter { color: var(--text); font-size: 1.1rem; text-align: center; margin: 20px 0 0; }
   .text { font-size: 1.3rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
           unicode-bidi: plaintext; margin: 8px 0 12px; }
+  .text:lang(ja) { font-family: "Noto Serif JP", var(--font); }   /* Han characters in Japanese shapes */
+  .text:lang(ko) { font-family: "Noto Serif KR", var(--font); }
   .langs-line { font-size: 1.15rem; color: var(--text); margin-bottom: 16px; }   /* sentence is 1.3rem */
   .labels { display: grid; grid-template-columns: 1fr; gap: 8px; }
   .labels button { color: var(--label-text); border: 1px solid rgba(0,0,0,0.12); text-align: left;
@@ -274,6 +277,9 @@ function render() {
   show("annotate"); $("item").classList.remove("hidden");
   $("item-langs").textContent = "Languages: " + st.current.languages.replace(/\s*\+\s*/g, "+");   // "Languages: Polish+Spanish"
   $("item-text").textContent = st.current.text;
+  // Japanese/Korean sentences: tell the browser the language so Han characters use the right shapes and font
+  const L = st.current.languages;
+  $("item-text").lang = /Japanese/.test(L) ? "ja" : /Korean/.test(L) ? "ko" : /Chinese/.test(L) ? "zh" : "";
   $("comment").value = st.current.comment || "";
   $("undo-btn").disabled = !st.last;
   updateCounter();

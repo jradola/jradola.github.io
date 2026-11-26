@@ -56,7 +56,7 @@
   .chip { background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 0.9rem; }
   .counter { color: var(--text); font-size: 1.1rem; text-align: center; margin: 20px 0 0; }
   .text { font-size: 1.3rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
-          unicode-bidi: plaintext; margin: 8px 0 12px; }
+          unicode-bidi: isolate; margin: 8px 0 12px; }   /* direction set by textDir(), see render() */
   .text:lang(ja) { font-family: "Noto Serif JP", var(--font); }   /* Han characters in Japanese shapes */
   .text:lang(ko) { font-family: "Noto Serif KR", var(--font); }
   .langs-line { font-size: 1.15rem; color: var(--text); margin-bottom: 16px; }   /* sentence is 1.3rem */
@@ -125,7 +125,7 @@
     </details>
 
     <div id="item" class="card hidden">
-      <div id="item-text" class="text" dir="auto"></div>
+      <div id="item-text" class="text"></div>
       <div class="langs-line" id="item-langs"></div>
       <div class="labels" id="label-buttons"></div>
       <label class="field" for="comment">Comment <span class="hint" style="font-weight:400">(optional)</span></label>
@@ -273,10 +273,24 @@ async function advance() {
   if (st.queue.length < 4) loadMore();
 }
 
+// Direction by majority of letters, not by the first letter: many RTL tweets start with a Latin name, handle or
+// "Retweeted …", which made the browser lay out ~26% of Arabic-script sentences left-to-right (measured 2026-11-26).
+const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g;
+const LTR_LETTER = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/g;
+function textDir(t) {
+  const rtl = (t.match(RTL_LETTER) || []).length, ltr = (t.match(LTR_LETTER) || []).length;
+  return rtl > 0 && rtl >= ltr ? "rtl" : "ltr";
+}
+// The samples carry FSI/PDI isolates (for the older annotation tools); inside an isolate the browser goes back to
+// first-letter direction, so they are removed for display (stored text unchanged).
+function stripIsolates(t) { return t.replace(/[\u2066-\u2069\u200E\u200F\u202A-\u202E]/g, ""); }
+
 function render() {
   show("annotate"); $("item").classList.remove("hidden");
   $("item-langs").textContent = "Languages: " + st.current.languages.replace(/\s*\+\s*/g, "+");   // "Languages: Polish+Spanish"
-  $("item-text").textContent = st.current.text;
+  const shown = stripIsolates(st.current.text);
+  $("item-text").textContent = shown;
+  $("item-text").dir = textDir(shown);
   // Japanese/Korean sentences: tell the browser the language so Han characters use the right shapes and font
   const L = st.current.languages;
   $("item-text").lang = /Japanese/.test(L) ? "ja" : /Korean/.test(L) ? "ko" : /Chinese/.test(L) ? "zh" : "";

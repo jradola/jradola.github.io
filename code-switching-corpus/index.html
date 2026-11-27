@@ -54,6 +54,11 @@
   details ul { padding-left: 20px; }
   .meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
   .chip { background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 0.9rem; }
+  .pair-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pair-bar .pair-title { width: 100%; font-size: 1.05rem; }
+  .pair-bar button { padding: 6px 14px; border-radius: 999px; font-size: 0.95rem; }
+  .pair-bar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  .pair-bar .n { opacity: 0.75; margin-left: 4px; }
   .counter { color: var(--text); font-size: 1.1rem; text-align: center; margin: 20px 0 0; }
   .text { font-size: 1.3rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
           unicode-bidi: isolate; margin: 2px 0 12px; }   /* direction = pair's first language, see textDir() */
@@ -124,6 +129,9 @@
       <p><strong>NOTE:</strong> If a text is vulgar, sexist, racist, discriminatory or hateful, you can skip it or write a comment.
          Use the comment for anything else that is unclear.</p>
     </details>
+
+    <div id="pair-bar" class="card pair-bar hidden" role="group" aria-label="Language pair"></div>
+    <div id="pair-empty" class="card hidden"></div>
 
     <div id="item" class="card hidden">
       <div class="text-label">Text:</div>
@@ -223,7 +231,43 @@ async function initSignup() {
 // keeps its own record of what was answered in this session: the counter never waits for the server, and
 // sentences answered but not saved yet are excluded from the next batch and dropped if they come back.
 const st = { queue: [], current: null, last: null, loading: null, writes: Promise.resolve(), pending: 0,
-             base: null, labelled: new Set(), seen: new Set(), empty: false, invalid: false, expired: false };
+             base: null, labelled: new Set(), seen: new Set(), empty: false, invalid: false, expired: false,
+             pair: "", pairs: [] };   // pair "" = all pairs; else the pair button the volunteer chose
+try { st.pair = localStorage.getItem("cs-pair") || ""; } catch (e) {}
+
+// Order of the pair buttons ("All pairs" always comes first). Each pair: {pair: "fra+eng",
+// languages: "French + English", open: 1000, rare: 0}; rare = how many of its languages are not eng/fra/spa.
+function orderPairs(pairs) {
+  // rare pairs first (same priority as the backend's serving order), then the pairs with the most work left
+  return pairs.sort((a, b) => b.rare - a.rare || b.open - a.open || a.languages.localeCompare(b.languages));
+}
+
+function renderPairs() {
+  const bar = $("pair-bar");
+  if (st.pairs.length < 2 && !st.pair) { bar.classList.add("hidden"); return; }   // one pair: nothing to choose
+  const total = st.pairs.reduce((a, p) => a + p.open, 0);
+  const btn = (value, text, n) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("aria-pressed", String(st.pair === value));
+    b.innerHTML = `<span class="t"></span><span class="n"></span>`;
+    b.querySelector(".t").textContent = text; b.querySelector(".n").textContent = "· " + n;
+    b.addEventListener("click", () => selectPair(value));
+    return b;
+  };
+  const title = document.createElement("div"); title.className = "pair-title"; title.textContent = "Language pair:";
+  bar.replaceChildren(title, btn("", "All pairs", total),
+                      ...orderPairs([...st.pairs]).map((p) => btn(p.pair, p.languages, p.open)));
+  bar.classList.remove("hidden");
+}
+
+function selectPair(value) {
+  if (value === st.pair) return;
+  st.pair = value;
+  try { localStorage.setItem("cs-pair", value); } catch (e) {}
+  st.queue = []; st.current = null; st.empty = false;   // unanswered sentences go back (their leases just expire)
+  $("pair-empty").classList.add("hidden");
+  renderPairs(); advance();
+}
 
 function cheer(n) {               // one "!" per 50 sentences, up to 5; then one 🔥 per further 50
   const k = Math.floor(n / 50);
@@ -239,11 +283,22 @@ function updateCounter() {
 function loadMore() {
   if (st.loading || st.empty) return st.loading;
   const exclude = [...st.seen, ...[...st.queue, st.current].filter(Boolean).map((x) => x.id)];
-  st.loading = api("next", { token, exclude }).then((r) => {
+  const asked = st.pair;
+  st.loading = api("next", { token, exclude, pair: asked }).then((r) => {
     if (r.error === "invalid") { st.invalid = true; return; }
     if (r.error === "expired") { st.invalid = st.expired = true; return; }
     if (r.error) throw new Error(r.error);
-    if (st.base === null) st.base = r.count;          // answers saved in earlier visits; only read once
+    const first = st.base === null;
+    if (first) st.base = r.count;                     // answers saved in earlier visits; only read once
+    if (r.pairs) {
+      st.pairs = r.pairs;
+      // a pair remembered from an earlier visit with nothing left: back to all (mid-session the notice shows instead)
+      if (first && st.pair && !st.pairs.some((p) => p.pair === st.pair)) {
+        st.pair = ""; try { localStorage.setItem("cs-pair", ""); } catch (e) {}
+      }
+      renderPairs();
+    }
+    if (asked !== st.pair) return;                    // the volunteer switched pair while this was loading
     const have = new Set(exclude);
     const fresh = r.items.filter((x) => !have.has(x.id));
     fresh.forEach((x) => st.queue.push(x));
@@ -263,6 +318,13 @@ async function advance() {
     }
     if (!st.current) {
       if (st.invalid) { linkProblem(); return; }
+      if (st.empty && st.pair) {                 // this pair is done; the others stay one click away
+        const p = st.pairs.find((x) => x.pair === st.pair);
+        $("pair-empty").textContent = `No more sentences for ${p ? p.languages : "this pair"} right now. ` +
+          "Thank you! Choose another pair above.";
+        show("annotate"); $("pair-empty").classList.remove("hidden");
+        return;
+      }
       if (st.empty) {
         message("Saving your last answers…");
         await st.writes.catch(() => {});
@@ -288,7 +350,7 @@ function textDir(languages) {
 function stripIsolates(t) { return t.replace(/[\u2066-\u2069\u200E\u200F\u202A-\u202E]/g, ""); }
 
 function render() {
-  show("annotate"); $("item").classList.remove("hidden");
+  show("annotate"); $("item").classList.remove("hidden"); $("pair-empty").classList.add("hidden");
   $("item-langs").textContent = "Languages: " + st.current.languages.replace(/\s*\+\s*/g, "+");   // "Languages: Polish+Spanish"
   const shown = stripIsolates(st.current.text);
   $("item-text").textContent = shown;

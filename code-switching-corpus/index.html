@@ -58,7 +58,7 @@
   .pair-bar .pair-title { width: 100%; font-size: 1.05rem; }
   .pair-bar button { padding: 6px 14px; border-radius: 999px; font-size: 0.95rem; }
   .pair-bar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
-  .pair-bar .n { opacity: 0.75; margin-left: 4px; }
+  .pair-bar .n { opacity: 0.75; margin-left: 6px; }
   .counter { color: var(--text); font-size: 1.1rem; text-align: center; margin: 20px 0 0; }
   .text { font-size: 1.3rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
           unicode-bidi: isolate; margin: 2px 0 12px; }   /* direction = pair's first language, see textDir() */
@@ -250,7 +250,7 @@ function renderPairs() {
     const b = document.createElement("button");
     b.type = "button"; b.setAttribute("aria-pressed", String(st.pair === value));
     b.innerHTML = `<span class="t"></span><span class="n"></span>`;
-    b.querySelector(".t").textContent = text; b.querySelector(".n").textContent = "· " + n;
+    b.querySelector(".t").textContent = text; b.querySelector(".n").textContent = String(n);
     b.addEventListener("click", () => selectPair(value));
     return b;
   };

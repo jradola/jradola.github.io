@@ -81,13 +81,19 @@
   .row .spacer { flex: 1; }
   .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text);
            color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 0.9rem; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  #lang-btn { padding: 4px 12px; font-size: 0.9rem; }
+  .banner { background: var(--ne); color: var(--label-text); }
+  .timer { color: var(--muted); font-size: 0.95rem; margin: 0 0 8px; min-height: 1.5em; }
+  .progress { font-weight: 600; }
   @media (min-width: 640px) { .labels { grid-template-columns: 1fr 1fr; } .labels button:last-child { grid-column: 1 / -1; } }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>Code-switched Corpus - human validation</h1>
+    <h1 data-i18n="title">Code-switched Corpus - human validation</h1>
+    <button id="lang-btn" type="button" class="hidden"></button>
   </header>
 
   <!-- sign-up (no ?t= in the URL). EDIT HERE: sign-up texts -->
@@ -121,12 +127,12 @@
   <section id="annotate" class="hidden">
     <!-- EDIT HERE: instruction texts (label definitions/examples are in the LABELS list in the script) -->
     <details id="instructions" class="card" open>
-      <summary>Instructions</summary>
-      <p>Each text comes with the two languages our system found in it. Read the text and pick one label.</p>
-      <p><strong>Every label starting with OK confirms that BOTH listed languages are really present in the text.</strong>
+      <summary data-i18n="instructions">Instructions</summary>
+      <p data-i18n="intro">Each text comes with the two languages our system found in it. Read the text and pick one label.</p>
+      <p data-i18n="okrule"><strong>Every label starting with OK confirms that BOTH listed languages are really present in the text.</strong>
          If one of them is not, choose INCORRECT. The OK label then specifies further how the two languages appear together.</p>
       <div id="label-cards" class="label-cards"></div>
-      <p><strong>NOTE:</strong> If a text is vulgar, sexist, racist, discriminatory or hateful, you can skip it or write a comment.
+      <p data-i18n="note"><strong>NOTE:</strong> If a text is vulgar, sexist, racist, discriminatory or hateful, you can skip it or write a comment.
          Use the comment for anything else that is unclear.</p>
     </details>
 
@@ -134,21 +140,23 @@
     <div id="pair-empty" class="card hidden"></div>
 
     <div id="item" class="card hidden">
-      <div class="text-label">Text:</div>
+      <div class="text-label" data-i18n="text">Text:</div>
       <div id="item-text" class="text"></div>
       <div class="langs-line" id="item-langs"></div>
+      <p id="timer" class="timer hidden" aria-live="polite"></p>
       <div class="labels" id="label-buttons"></div>
-      <label class="field" for="comment">Comment <span class="hint" style="font-weight:400">(optional)</span></label>
+      <label class="field" for="comment"><span data-i18n="comment">Comment</span> <span class="hint" style="font-weight:400" data-i18n="optional">(optional)</span></label>
       <textarea id="comment" rows="2" maxlength="1000"></textarea>
       <div class="row">
-        <button id="undo-btn" type="button" disabled>Undo last answer</button>
+        <button id="undo-btn" type="button" disabled data-i18n="undo">Undo last answer</button>
         <span class="spacer"></span>
-        <button id="skip-btn" type="button">Skip</button>
+        <button id="skip-btn" type="button" data-i18n="skip">Skip</button>
       </div>
     </div>
     <p class="counter" id="counter"></p>
   </section>
 
+  <div id="outbox-banner" class="card banner hidden" role="status"></div>
   <section id="message" class="card hidden"><p id="message-text" style="margin:0"></p></section>
   <div id="toast" class="toast hidden" role="status"></div>
   <footer class="footer">Contact: <a href="mailto:radola@isir.upmc.fr">radola@isir.upmc.fr</a></footer>
@@ -157,6 +165,10 @@
 <script>
 // Apps Script web app URL (Deploy → Manage deployments → Web app URL), ending in /exec
 const API = "https://script.google.com/macros/s/AKfycbwlre_mul2k5HXQ8NrA_rb744Dy24USN1CD8uJBfACyM0bj8LlofzwQY8dg2UIYQv11Cg/exec";
+// Paid-participant waves (links ?w=<wave>&t=<token>): one backend each (`web_annotation setup --wave <wave>`, own
+// spreadsheet + deployment). EDIT HERE after deploying a wave backend: "<wave>": "<its /exec URL>".
+const WAVE_APIS = {
+};
 
 // ===== EDIT HERE: label names (must match Code.gs LABELS exactly), colours, definitions, examples =====
 const LABELS = [   // order = order of the buttons and of the instruction cards; INCORRECT last (full width)
@@ -178,11 +190,14 @@ const LABELS = [   // order = order of the buttons and of the instruction cards;
 ];
 // =====================================================================================================
 const $ = (id) => document.getElementById(id);
-const token = new URLSearchParams(location.search).get("t");
+const params = new URLSearchParams(location.search);
+const token = params.get("t");
+const wave = params.get("w") || "";                 // "" = volunteer page; else a paid-participant wave
+const ENDPOINT = wave ? WAVE_APIS[wave] : API;
 
 async function api(action, data = {}) {
   // text/plain body = "simple" request: no CORS preflight, which Apps Script cannot answer
-  const res = await fetch(API, { method: "POST", body: JSON.stringify({ action, ...data }) });
+  const res = await fetch(ENDPOINT, { method: "POST", body: JSON.stringify({ action, ...data }) });
   if (!res.ok) throw new Error("HTTP " + res.status);
   return res.json();
 }
@@ -199,6 +214,7 @@ async function initSignup() {
   show("signup");
   try {
     const cfg = await (await fetch(API + "?action=config")).json();
+    if (cfg.signup_open === false) { message(cfg.signup_closed_text || "Sign-ups are now closed."); return; }   // closed: no form
     const first = ["English", "French", "Spanish"];                // most volunteers' languages, then A–Z
     const ordered = [...first.filter((l) => cfg.languages.includes(l)),
                      ...cfg.languages.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
@@ -230,7 +246,7 @@ async function initSignup() {
 // Answers are saved one at a time in the background (Apps Script takes ~1-3 s per save). The page therefore
 // keeps its own record of what was answered in this session: the counter never waits for the server, and
 // sentences answered but not saved yet are excluded from the next batch and dropped if they come back.
-const st = { queue: [], current: null, last: null, loading: null, writes: Promise.resolve(), pending: 0,
+const st = { queue: [], current: null, last: null, loading: null,
              base: null, labelled: new Set(), seen: new Set(), empty: false, invalid: false, expired: false,
              pair: "", pairs: [] };   // pair "" = all pairs; else the pair button the volunteer chose
 try { st.pair = localStorage.getItem("cs-pair") || ""; } catch (e) {}
@@ -276,7 +292,8 @@ function cheer(n) {               // one "!" per 50 sentences, up to 5; then one
 
 function updateCounter() {
   const n = (st.base || 0) + st.labelled.size;
-  $("counter").textContent = `You have annotated ${n} sentence${n === 1 ? "" : "s"}${cheer(n)}` + (st.pending ? " (saving…)" : "");
+  if (wave) return waveCounter();
+  $("counter").textContent = `You have annotated ${n} sentence${n === 1 ? "" : "s"}${cheer(n)}` + (ob.list.length ? " (saving…)" : "");
   return n;
 }
 
@@ -327,7 +344,7 @@ async function advance() {
       }
       if (st.empty) {
         message("Saving your last answers…");
-        await st.writes.catch(() => {});
+        await drained();
         message(`There are no more sentences for your languages right now. Thank you very much! You have annotated ${updateCounter()} sentences. New ones are added from time to time; your link stays valid.`);
       } else { message("Loading more sentences…"); setTimeout(advance, 3000); }
       return;
@@ -351,7 +368,8 @@ function stripIsolates(t) { return t.replace(/[\u2066-\u2069\u200E\u200F\u202A-\
 
 function render() {
   show("annotate"); $("item").classList.remove("hidden"); $("pair-empty").classList.add("hidden");
-  $("item-langs").textContent = "Languages: " + st.current.languages.replace(/\s*\+\s*/g, "+");   // "Languages: Polish+Spanish"
+  $("item-langs").textContent = wave ? t("languages") + " " + langNames(st.current.languages)
+    : "Languages: " + st.current.languages.replace(/\s*\+\s*/g, "+");   // "Languages: Polish+Spanish"
   const shown = stripIsolates(st.current.text);
   $("item-text").textContent = shown;
   $("item-text").dir = textDir(st.current.languages);
@@ -361,70 +379,125 @@ function render() {
   $("comment").value = st.current.comment || "";
   $("undo-btn").disabled = !st.last;
   updateCounter();
+  if (wave) startTimer();
 }
 
 function linkProblem() {
   $("item").classList.add("hidden");
+  if (wave) { message(t("invalid")); return; }
   message(st.expired
     ? "This link has expired (personal links are valid for two weeks). Please write to radola@isir.upmc.fr for a new one. Thank you for your help!"
     : "This link is not valid or has been deactivated. Please contact us if you think this is a mistake.");
 }
 
-function write(action, data) {   // one request at a time, in order (undo must follow the label it undoes)
-  st.pending++; updateCounter();
-  st.writes = st.writes.then(() => api(action, { token, ...data })).then((r) => {
-    if (r.error === "expired" || r.error === "invalid") {     // link ran out mid-session
-      st.invalid = true; st.expired = r.error === "expired"; st.queue = []; st.current = null; linkProblem();
-      return r;
-    }
-    if (r.error) throw new Error(r.error);
-    return r;
-  }).finally(() => { st.pending--; updateCounter(); });
-  st.writes.catch(() => { toast("Your last answer could not be saved. Please reload the page."); st.writes = Promise.resolve(); });
-  return st.writes;
+// ---------------------------------------------------------------- outbox (both modes)
+// Every answer goes into an outbox kept in localStorage before anything is sent, and leaves it only once the
+// backend confirmed it. A failed save (network, overloaded backend) is retried with growing pauses, also after a
+// reload or on another visit with the same link, so no answer is lost. Entries go out one request at a time, in
+// order. Volunteer backend: one `label`/`skip` per request (both are safe to repeat: a relabel replaces the row).
+// Wave backend: up to OB_BATCH entries per `labels` request; each carries a wid, so a repeat is recognised.
+const OB_KEY = `cs-outbox:${wave || "-"}:${token}`, OB_BATCH = 20, OB_MAX_DELAY = 60000;
+const ob = { list: [], sending: false, delay: 0, timer: null, waiters: [] };
+try { ob.list = JSON.parse(localStorage.getItem(OB_KEY) || "[]"); } catch (e) { ob.list = []; }
+function obSave() { try { localStorage.setItem(OB_KEY, JSON.stringify(ob.list)); } catch (e) {} }
+function wid() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random()).replace(/-/g, ""); }
+function enqueue(entry) {
+  ob.list.push({ wid: wid(), ...entry }); obSave(); updateCounter(); flush();
 }
+function drained() { return ob.list.length ? new Promise((r) => ob.waiters.push(r)) : Promise.resolve(); }
+function obBanner() {
+  const n = ob.list.length, show = n > 0 && ob.delay > 0;   // only after a failed attempt: normal saves stay silent
+  $("outbox-banner").textContent = show ? t("waiting", n) : "";
+  $("outbox-banner").classList.toggle("hidden", !show);
+}
+async function flush() {
+  clearTimeout(ob.timer); ob.timer = null;
+  if (ob.sending || st.invalid) return;
+  if (!ob.list.length) { ob.delay = 0; obBanner(); ob.waiters.splice(0).forEach((r) => r()); updateCounter(); return; }
+  ob.sending = true;
+  let ok = false;
+  try {
+    const batch = wave ? ob.list.slice(0, OB_BATCH) : ob.list.slice(0, 1);
+    const r = wave ? await api("labels", { token, entries: batch })
+                   : await api(batch[0].action, { token, id: batch[0].id, label: batch[0].label, comment: batch[0].comment });
+    if (r.error === "expired" || r.error === "invalid") {      // link ran out: keep the answers, stop sending
+      st.invalid = true; st.expired = r.error === "expired"; st.queue = []; st.current = null; linkProblem();
+      return;
+    }
+    // "server error" = Apps Script hiccup, "busy" = wave backend's write lock timed out (nothing written): retry.
+    // Any other error is the backend refusing this entry for good (e.g. a sentence taken out with `remove`):
+    // retrying it would block every answer behind it.
+    if (r.error && /server error|^busy$/.test(r.error)) throw new Error(r.error);
+    if (r.error) console.warn("answer refused by the backend:", r.error, batch[0]);
+    ob.list.splice(0, batch.length); obSave();
+    ok = true; ob.delay = 0;
+  } catch (e) {
+    ob.delay = Math.min(ob.delay ? ob.delay * 2 : 2000, OB_MAX_DELAY);
+  } finally {
+    ob.sending = false;
+  }
+  obBanner(); updateCounter();
+  if (st.invalid) return;
+  if (ok) flush(); else ob.timer = setTimeout(flush, ob.delay);
+}
+window.addEventListener("online", () => { ob.delay = Math.min(ob.delay, 2000); flush(); });
 
 function choose(label) {
+  if (wave) return waveAnswer(label);
   if (!st.current || st.invalid) return;
   const item = { ...st.current, comment: $("comment").value.trim() };
   st.seen.add(item.id); st.labelled.add(item.id);
-  write("label", { id: item.id, label, comment: item.comment });
+  enqueue({ action: "label", id: item.id, label, comment: item.comment });
   st.last = item;
   advance();
 }
 
 function skip() {
+  if (wave) return waveAnswer("SKIP");
   if (!st.current) return;
   st.seen.add(st.current.id);
-  write("skip", { id: st.current.id });
+  enqueue({ action: "skip", id: st.current.id });
   advance();
 }
 
 async function undo() {
+  if (wave) return waveUndo();
   if (!st.last) return;
   const item = st.last; st.last = null; $("undo-btn").disabled = true;
   try {
-    await write("undo", {});
+    await drained();                           // the label it undoes must be saved first
+    const r = await api("undo", { token });    // sent once, never retried: a repeat would undo one more answer
+    if (r.error) throw new Error(r.error);
     st.labelled.delete(item.id);             // stays in `seen`: it is shown again right now, not fetched again
     if (st.current) st.queue.unshift(st.current);
     st.current = item; render();
-  } catch (e) { /* toast already shown */ }
+  } catch (e) { toast("The answer could not be undone. Please try again."); st.last = item; $("undo-btn").disabled = false; }
 }
 
 function initAnnotate() {
   $("label-buttons").replaceChildren(...LABELS.map((L, i) => {
     const b = document.createElement("button");
-    b.type = "button"; b.style.background = L.colour;
+    b.type = "button"; b.style.background = L.colour; b.dataset.label = L.label;
     b.innerHTML = `<span class="name"></span>`;
     b.querySelector(".name").textContent = L.label;
     b.addEventListener("click", () => choose(L.label));
     return b;
   }));
-  $("label-cards").replaceChildren(...LABELS.map((L) => {
+  renderCards(LABELS);
+  $("skip-btn").addEventListener("click", skip);
+  $("undo-btn").addEventListener("click", undo);
+  if (wave) return;                              // initWave takes over from here
+  show("annotate");
+  message("Loading…"); $("annotate").classList.remove("hidden");
+  advance();
+}
+
+function renderCards(list) {                     // the instruction cards: one per label, with its example
+  $("label-cards").replaceChildren(...list.map((L) => {
     const c = document.createElement("div");
     c.className = "label-card"; c.style.background = L.colour;
     c.innerHTML = `<div><span class="name"></span>: <span class="def"></span></div>`;
-    c.querySelector(".name").textContent = L.label; c.querySelector(".def").textContent = L.definition;
+    c.querySelector(".name").textContent = L.name || L.label; c.querySelector(".def").textContent = L.definition;
     if (L.example) {
       const ex = document.createElement("div"); ex.className = "example";
       ex.innerHTML = `<span class="pair"></span><span class="ex-text" dir="auto"></span><span class="note"></span>`;
@@ -434,15 +507,185 @@ function initAnnotate() {
     }
     return c;
   }));
-  $("skip-btn").addEventListener("click", skip);
-  $("undo-btn").addEventListener("click", undo);
-  show("annotate");
-  message("Loading…"); $("annotate").classList.remove("hidden");
-  advance();
 }
 
-if (API.startsWith("PASTE")) message("This page is not configured yet (missing backend URL).");
-else if (token) initAnnotate();
+// ---------------------------------------------------------------- wave mode (?w=<wave>&t=<token>)
+// Paid participants with a fixed package from their own backend: more sentences than the `target` of labels (e.g.
+// 220 for 200) because a skip is not a label. Differences from the volunteer page: the whole package loads once;
+// label and skip buttons unlock MIN_MS after a sentence appears (the time on screen is saved with the answer);
+// "labels / target" progress; the thank-you screen once the target is reached (or the package is used up); English
+// or French interface. Answers (and undo, as an UNDO row) go through the outbox. Stored labels stay the English codes.
+const MIN_MS = 5000;
+// EDIT HERE: interface texts. Values with <strong> are trusted constants set with innerHTML.
+const STRINGS = {
+  en: {
+    switchTo: "Français", title: "Code-switched Corpus - human validation", instructions: "Instructions",
+    intro: "Each text comes with the two languages our system found in it. Read the text and pick one label.",
+    okrule: "<strong>Every label starting with OK confirms that BOTH listed languages are really present in the text.</strong> If one of them is not, choose INCORRECT. The OK label then specifies further how the two languages appear together.",
+    note: "<strong>NOTE:</strong> If a text is vulgar, sexist, racist, discriminatory or hateful, you can skip it or write a comment. Use the comment for anything else that is unclear.",
+    text: "Text:", languages: "Languages:", comment: "Comment", optional: "(optional)",
+    undo: "Undo last answer", skip: "Skip",
+    progress: (n, total) => `Progress: ${n} / ${total}`,
+    timer: (s) => `Please read the text. The buttons unlock in ${s} s.`,
+    loading: "Loading…", retry: "Connection problem, retrying…", saving: "Saving your last answers…",
+    thanks: "Thank you for your participation!",
+    waiting: (n) => `${n} answer${n === 1 ? "" : "s"} waiting to be saved. ${n === 1 ? "It is" : "They are"} kept in this browser and sent automatically: please keep this page open, or come back later with the same link.`,
+    invalid: "This link is not valid. Please contact us if you think this is a mistake.",
+    empty: "There are no sentences in this package. Please contact us.",
+    labels: {},
+  },
+  fr: {
+    switchTo: "English", title: "Corpus d'alternance codique - validation humaine", instructions: "Consignes",
+    intro: "Chaque texte est accompagné des deux langues que notre système y a trouvées. Lisez le texte et choisissez une étiquette.",
+    okrule: "<strong>Toute étiquette commençant par OK confirme que les DEUX langues indiquées sont réellement présentes dans le texte.</strong> Si l'une d'elles ne l'est pas, choisissez INCORRECT. L'étiquette OK précise ensuite comment les deux langues apparaissent ensemble.",
+    note: "<strong>REMARQUE :</strong> si un texte est vulgaire, sexiste, raciste, discriminatoire ou haineux, vous pouvez le passer ou écrire un commentaire. Utilisez le commentaire pour tout autre point qui n'est pas clair.",
+    text: "Texte :", languages: "Langues :", comment: "Commentaire", optional: "(facultatif)",
+    undo: "Annuler la dernière réponse", skip: "Passer",
+    progress: (n, total) => `Progression : ${n} / ${total}`,
+    timer: (s) => `Veuillez lire le texte. Les boutons se débloquent dans ${s} s.`,
+    loading: "Chargement…", retry: "Problème de connexion, nouvelle tentative…", saving: "Enregistrement de vos dernières réponses…",
+    thanks: "Merci pour votre participation !",
+    waiting: (n) => `${n} réponse${n === 1 ? "" : "s"} en attente d'enregistrement. ${n === 1 ? "Elle est conservée" : "Elles sont conservées"} dans ce navigateur et ${n === 1 ? "sera envoyée" : "seront envoyées"} automatiquement : gardez cette page ouverte, ou revenez plus tard avec le même lien.`,
+    invalid: "Ce lien n'est pas valide. Contactez-nous si vous pensez qu'il s'agit d'une erreur.",
+    empty: "Ce lot ne contient aucune phrase. Merci de nous contacter.",
+    labels: {   // keyed by the stored label (= LABELS[].label); name = what the button shows
+      "OK: CODE-SWITCHING": { name: "OK : ALTERNANCE CODIQUE", pair: "Français–Anglais",
+        definition: "Un flux de sens continu : une langue employée après l'autre dans le même énoncé." },
+      "OK: PARALLEL DATA": { name: "OK : DONNÉES PARALLÈLES", pair: "Anglais–Espagnol",
+        definition: "Les deux langues sont présentes, mais pour dire deux fois la même chose : une traduction, une légende bilingue, un panneau, etc." },
+      "OK: NAMED ENTITY": { name: "OK : ENTITÉ NOMMÉE", pair: "Anglais–Espagnol",
+        definition: "L'une des langues n'apparaît que dans un titre de chanson, de film, d'œuvre, etc." },
+      "OK: OTHER": { name: "OK : AUTRE", pair: "Espagnol–Anglais",
+        definition: "Les deux langues sont présentes, mais aucun des cas ci-dessus ne convient : une citation, un modèle ou un texte standard, etc." },
+      "INCORRECT": { name: "INCORRECT", pair: "Anglais–Espagnol", note: "(en fait monolingue, pas d'espagnol)",
+        definition: "Au moins une des deux langues indiquées n'est PAS dans le texte." },
+    },
+  },
+};
+// French names of the backend's languages (Code.gs LANG_NAMES values); a name missing here is shown in English.
+const LANG_FR = {
+  "English": "anglais", "French": "français", "Polish": "polonais", "German": "allemand", "Spanish": "espagnol",
+  "Catalan": "catalan", "Arabic (Standard)": "arabe (standard)", "Arabic (Moroccan)": "arabe (marocain)",
+  "Arabic (Algerian)": "arabe (algérien)", "Arabic (Tunisian)": "arabe (tunisien)", "Lingala": "lingala",
+  "Swedish": "suédois", "Korean": "coréen", "Armenian": "arménien", "Japanese": "japonais", "Hindi": "hindi",
+  "Greek": "grec", "Georgian": "géorgien", "Filipino": "filipino", "Indonesian": "indonésien", "Italian": "italien",
+  "Luxembourgish": "luxembourgeois", "Persian (Farsi)": "persan (farsi)", "Portuguese": "portugais", "Russian": "russe",
+  "Somali": "somali", "Swahili": "swahili", "Tamil": "tamoul", "Thai": "thaï", "Turkish": "turc", "Ukrainian": "ukrainien",
+  "Urdu": "ourdou", "Yoruba": "yoruba", "Vietnamese": "vietnamien", "Chinese (Mandarin)": "chinois (mandarin)",
+  "Dutch": "néerlandais", "Serbian": "serbe", "Arabizi (Arabic in Latin letters)": "arabizi (arabe en lettres latines)",
+  "Marathi": "marathi", "Gujarati": "gujarati", "Bengali": "bengali", "Azerbaijani": "azerbaïdjanais", "Basque": "basque",
+  "Hebrew": "hébreu", "Telugu": "télougou", "Hausa": "haoussa", "Haitian Creole": "créole haïtien", "Norwegian": "norvégien",
+};
+let lang = "en";                                 // interface language; volunteer pages stay English
+function t(key, ...a) {
+  const v = (STRINGS[lang] || STRINGS.en)[key] ?? STRINGS.en[key];
+  return typeof v === "function" ? v(...a) : v;
+}
+function langNames(languages) {                  // "Swahili + English" -> "swahili + anglais" in French
+  return lang === "fr" ? languages.split(/\s*\+\s*/).map((n) => LANG_FR[n] || n).join(" + ") : languages;
+}
+function setLang(l, remember) {
+  lang = l === "fr" ? "fr" : "en";
+  if (remember) try { localStorage.setItem("cs-ui-lang", lang); } catch (e) {}
+  document.documentElement.lang = lang;
+  document.title = t("title");
+  document.querySelectorAll("[data-i18n]").forEach((el) => (el.innerHTML = t(el.dataset.i18n)));
+  $("lang-btn").textContent = t("switchTo");
+  document.querySelectorAll("#label-buttons button").forEach((b) =>
+    (b.querySelector(".name").textContent = (STRINGS[lang].labels[b.dataset.label] || {}).name || b.dataset.label));
+  renderCards(LABELS.map((L) => ({ ...L, ...(STRINGS[lang].labels[L.label] || {}) })));
+  if (st.current) { $("item-langs").textContent = t("languages") + " " + langNames(st.current.languages); tick(); }
+  if (st.finished) message(t("thanks"));
+  updateCounter(); obBanner();
+}
+
+function labelCount() { return st.done ? st.done.size - st.skipped.size : 0; }   // skips are not labels
+function waveCounter() {
+  $("counter").textContent = st.target ? t("progress", labelCount(), st.target) : "";
+  return labelCount();
+}
+
+let timerId = null;
+function tick() {                                // label + skip buttons wait MIN_MS after a sentence appears
+  const left = MIN_MS - (Date.now() - st.shownAt);
+  const locked = left > 0;
+  document.querySelectorAll("#label-buttons button, #skip-btn").forEach((b) => (b.disabled = locked));
+  $("timer").textContent = locked ? t("timer", Math.ceil(left / 1000)) : "";
+  $("timer").classList.toggle("hidden", !locked);
+  if (!locked) { clearInterval(timerId); timerId = null; }
+}
+function startTimer() {
+  st.shownAt = Date.now();
+  clearInterval(timerId); timerId = setInterval(tick, 200); tick();
+}
+
+function waveAnswer(label) {                     // a label, or SKIP (counts as answered)
+  if (!st.current || st.invalid || Date.now() - st.shownAt < MIN_MS) return;
+  const item = { ...st.current, comment: $("comment").value.trim() };
+  enqueue({ id: item.id, label, comment: item.comment, ms_shown: Date.now() - st.shownAt, ui_lang: lang });
+  st.done.add(item.id); if (label === "SKIP") st.skipped.add(item.id);
+  st.last = item;
+  waveAdvance();
+}
+
+function waveUndo() {                            // an UNDO row; the sentence comes back with its comment
+  if (!st.last || st.invalid) return;
+  const item = st.last; st.last = null;
+  enqueue({ id: item.id, label: "UNDO", comment: "", ms_shown: 0, ui_lang: lang });
+  st.done.delete(item.id); st.skipped.delete(item.id);
+  if (st.current) st.queue.unshift(st.current);
+  st.current = item; st.finished = false; render();
+}
+
+async function waveAdvance() {
+  st.current = labelCount() >= st.target ? null : st.queue.shift() || null;   // done at the target, or out of sentences
+  if (st.current) { render(); return; }
+  clearInterval(timerId); $("item").classList.add("hidden");
+  message(t("saving"));
+  await drained();                               // the thank-you screen only once every answer is saved
+  if (st.invalid || st.current) return;          // link revoked meanwhile, or an undo brought a sentence back
+  st.finished = true; message(t("thanks"));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function initWave() {
+  let stored = null;
+  try { stored = localStorage.getItem("cs-ui-lang"); } catch (e) {}
+  initAnnotate();
+  setLang(stored || (/^fr\b/i.test(navigator.language || "") ? "fr" : "en"));
+  $("lang-btn").classList.remove("hidden");
+  $("lang-btn").addEventListener("click", () => setLang(lang === "fr" ? "en" : "fr", true));
+  window.addEventListener("beforeunload", (e) => { if (ob.list.length) { e.preventDefault(); e.returnValue = ""; } });
+  message(t("loading"));
+  let r;
+  for (;;) {                                     // the package is all the page needs: keep trying until it comes
+    try { r = await api("package", { token }); } catch (e) { r = { error: "network" }; }
+    if (!r.error || r.error === "invalid") break;
+    message(t("retry")); await sleep(3000);
+  }
+  if (r.error) { st.invalid = true; linkProblem(); return; }
+  if (!stored && r.ui_lang) setLang(r.ui_lang);
+  const done = new Set(r.done), skipped = new Set(r.skipped || []);
+  ob.list.forEach((e) => {                       // answers not saved yet
+    if (e.label === "UNDO") { done.delete(e.id); skipped.delete(e.id); return; }
+    done.add(e.id); if (e.label === "SKIP") skipped.add(e.id); else skipped.delete(e.id);
+  });
+  st.total = r.items.length; st.target = Math.min(r.target || st.total, st.total); st.done = done; st.skipped = skipped;
+  st.queue = r.items.filter((x) => !done.has(x.id));
+  if (!st.total) { message(t("empty")); return; }
+  flush();
+  waveAdvance();
+}
+
+if (wave && !ENDPOINT) message("This link is not valid (unknown study). / Ce lien n'est pas valide (étude inconnue).");
+else if (API.startsWith("PASTE")) message("This page is not configured yet (missing backend URL).");
+else if (wave && token) initWave();
+else if (wave) message("This link is not valid. / Ce lien n'est pas valide.");
+else if (token) {
+  // answers still in the outbox from an earlier visit: counted, and never fetched again
+  ob.list.forEach((e) => { st.seen.add(e.id); if (e.action === "label") st.labelled.add(e.id); });
+  initAnnotate(); flush();
+}
 else initSignup();
 </script>
 </body>
